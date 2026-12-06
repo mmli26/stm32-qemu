@@ -1,0 +1,61 @@
+name: firmware-ci
+on: [push, pull_request]
+
+jobs:
+  # Host-side: unit tests of portable modules (ASan/UBSan) + Keil project consistency.
+  host-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build clang gcc-arm-none-eabi libnewlib-arm-none-eabi cppcheck
+      - name: Static analysis
+        run: cppcheck --error-exitcode=1 --enable=warning,style,performance,portability --inline-suppr -D__GNUC__ -DCONFIG_SIM_QEMU=1 -Isrc src/
+      - name: Unit tests + Keil check (CTest)
+        run: |
+          cmake --preset host-tests
+          cmake --build --preset host-tests
+          ctest --preset host-tests
+
+  # Cross builds with arm-none-eabi-gcc; simulator builds are tested in QEMU.
+  firmware:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [gcc-sim-debug, gcc-sim-release, gcc-hw-release]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain and emulator
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi cmake ninja-build \
+            qemu-system-arm gdb-multiarch
+      - name: Configure and build
+        run: |
+          cmake --preset ${{ matrix.preset }}
+          cmake --build --preset ${{ matrix.preset }}
+      - name: Test (size budget; QEMU boot/shell/timing/fault/GDB for sim presets)
+        run: ctest --preset ${{ matrix.preset }}
+      - name: Size report
+        run: python3 scripts/check_size.py build/${{ matrix.preset }}/firmware.elf --json build/${{ matrix.preset }}/size.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ matrix.preset }}
+          path: |
+            build/${{ matrix.preset }}/firmware.elf
+            build/${{ matrix.preset }}/firmware.bin
+            build/${{ matrix.preset }}/firmware.map
+            build/${{ matrix.preset }}/size.json
+
+  # Optional: real Keil toolchain build. Needs a self-hosted runner with Arm Compiler 6
+  # (Keil MDK or Arm Development Studio) and a license; enable by setting the repo
+  # variable HAVE_ARMCLANG=true.
+  armclang:
+    if: vars.HAVE_ARMCLANG == 'true'
+    runs-on: [self-hosted, armclang]
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake --preset armclang-sim && cmake --build --preset armclang-sim && ctest --preset armclang-sim

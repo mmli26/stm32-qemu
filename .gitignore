@@ -1,0 +1,8 @@
+build/
+# Keil uVision outputs and per-user state
+keil/Objects/
+keil/Listings/
+keil/*.uvguix.*
+keil/*.uvoptx.bak
+keil/RTE/
+keil/JLinkLog.txt

@@ -1,0 +1,37 @@
+#! armclang -E --target=arm-arm-none-eabi -mcpu=cortex-m4 -xc
+; ^ armlink runs this file through the C preprocessor first, so #defines work below.
+;
+; armlink scatter file for the STM32F405RG (Keil MDK / Arm Compiler 6).
+; Equivalent of src/linker.ld for GNU ld:
+;
+;   GNU ld (linker.ld)                 armlink (this file)
+;   ------------------------------     ----------------------------------------
+;   KEEP(*(.isr_vector)) first         *(RESET, +First)
+;   .text/.rodata > FLASH              .ANY (+RO)
+;   .data > RAM AT > FLASH             .ANY (+RW)  in RW_IRAM1  (load addr in LR_IROM1)
+;   .bss  > RAM                        .ANY (+ZI)  in RW_IRAM1
+;   copy/zero loops in Reset_Handler   __main -> __scatterload (C library)
+;   _estack = end of RAM               ARM_LIB_STACK region; Image$$ARM_LIB_STACK$$ZI$$Limit
+
+#define FLASH_BASE   0x08000000
+#define FLASH_SIZE   0x00100000     /* 1 MB   */
+#define SRAM_BASE    0x20000000
+#define SRAM_SIZE    0x00020000     /* 128 KB */
+#define STACK_SIZE   0x00001000     /* 4 KB, same minimum the GNU ld script asserts */
+#define HEAP_SIZE    0x00000200     /* small heap: the firmware never calls malloc */
+
+LR_IROM1 FLASH_BASE FLASH_SIZE {               ; load region = internal flash
+
+  ER_IROM1 FLASH_BASE FLASH_SIZE {             ; execute in place from flash
+    *(RESET, +First)                           ; vector table (startup.c VECTOR_SECTION)
+    *(InRoot$$Sections)                        ; __main, __scatterload: must not be relocated
+    .ANY (+RO)                                 ; code and const data
+  }
+
+  RW_IRAM1 SRAM_BASE (SRAM_SIZE - STACK_SIZE - HEAP_SIZE) {
+    .ANY (+RW +ZI)                             ; .data (copied) and .bss (zeroed) by __main
+  }
+
+  ARM_LIB_HEAP  (SRAM_BASE + SRAM_SIZE - STACK_SIZE - HEAP_SIZE) EMPTY HEAP_SIZE { }
+  ARM_LIB_STACK (SRAM_BASE + SRAM_SIZE) EMPTY -STACK_SIZE { }   ; grows down from top of SRAM
+}

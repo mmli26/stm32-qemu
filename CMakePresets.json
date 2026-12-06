@@ -1,0 +1,71 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}"
+    },
+    {
+      "name": "gcc-sim-debug",
+      "displayName": "GCC | QEMU | Debug",
+      "inherits": "base",
+      "toolchainFile": "${sourceDir}/cmake/arm-none-eabi.cmake",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "SIM_QEMU": "ON" }
+    },
+    {
+      "name": "gcc-sim-release",
+      "displayName": "GCC | QEMU | MinSizeRel",
+      "inherits": "gcc-sim-debug",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "MinSizeRel" }
+    },
+    {
+      "name": "gcc-hw-release",
+      "displayName": "GCC | real STM32F405 (PLL 168 MHz, no semihosting) | MinSizeRel",
+      "inherits": "gcc-sim-debug",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "MinSizeRel", "SIM_QEMU": "OFF", "SEMIHOSTING": "OFF" }
+    },
+    {
+      "name": "armclang-sim",
+      "displayName": "Arm Compiler 6 (Keil MDK) | QEMU | MinSizeRel",
+      "description": "Needs armclang/armlink/fromelf from Keil MDK or Arm Compiler 6; pass -DARMCLANG_ROOT=... if not on PATH",
+      "inherits": "base",
+      "toolchainFile": "${sourceDir}/cmake/armclang.cmake",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "MinSizeRel", "SIM_QEMU": "ON" }
+    },
+    {
+      "name": "host-tests",
+      "displayName": "Host unit tests (native compiler, ASan/UBSan)",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "ENABLE_SANITIZERS": "ON" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "gcc-sim-debug",   "configurePreset": "gcc-sim-debug" },
+    { "name": "gcc-sim-release", "configurePreset": "gcc-sim-release" },
+    { "name": "gcc-hw-release",  "configurePreset": "gcc-hw-release" },
+    { "name": "armclang-sim",    "configurePreset": "armclang-sim" },
+    { "name": "host-tests",      "configurePreset": "host-tests" }
+  ],
+  "testPresets": [
+    { "name": "base", "hidden": true, "output": { "outputOnFailure": true } },
+    { "name": "gcc-sim-debug",   "inherits": "base", "configurePreset": "gcc-sim-debug" },
+    { "name": "gcc-sim-release", "inherits": "base", "configurePreset": "gcc-sim-release" },
+    { "name": "gcc-hw-release",  "inherits": "base", "configurePreset": "gcc-hw-release" },
+    { "name": "armclang-sim",    "inherits": "base", "configurePreset": "armclang-sim" },
+    { "name": "host-tests",      "inherits": "base", "configurePreset": "host-tests" }
+  ],
+  "workflowPresets": [
+    {
+      "name": "ci",
+      "displayName": "Configure, build and test the GCC simulator build",
+      "steps": [
+        { "type": "configure", "name": "gcc-sim-debug" },
+        { "type": "build",     "name": "gcc-sim-debug" },
+        { "type": "test",      "name": "gcc-sim-debug" }
+      ]
+    }
+  ]
+}
