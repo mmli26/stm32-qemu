@@ -70,7 +70,7 @@ def check_project() -> list[dict]:
 def check_scatter():
     print("[2] scatter file vs GNU ld script")
     sct_lines = (KEIL / "stm32f405.sct").read_text().splitlines()[1:]   # drop the #! line
-    pre = subprocess.run(["cpp", "-P", "-x", "c", "-"], input="\n".join(sct_lines),
+    pre = subprocess.run(["cc", "-E", "-P", "-x", "c", "-"], input="\n".join(sct_lines),
                          capture_output=True, text=True, check=True).stdout
     ld = (ROOT / "src/linker.ld").read_text()
 

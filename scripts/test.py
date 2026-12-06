@@ -4,7 +4,8 @@
 Suites:
   boot   self-test output (startup code, SysTick, TIM2), then `quit` -> exit code 0
   shell  drives the UART shell: help, info, peek/poke of SRAM, bad input, quit 7 -> exit code 7
-  timing TIM2 interrupt rate measured against SysTick must be 10 Hz +/- 15%
+  timing TIM2 interrupt rate measured against the host wall clock must be 10 Hz +/- 15%
+         (SysTick is only sanity-checked: QEMU's SysTick rate varies between launches)
   fault  `fault div0` must produce a UsageFault report with DIVBYZERO -> exit code 2
   all    all of the above (default)
 
@@ -117,19 +118,26 @@ def suite_fault(q: Qemu):
 
 
 def suite_timing(q: Qemu):
-    """Cross-check two independent interrupt sources (TIM2 via NVIC vs SysTick)."""
+    """TIM2 (via NVIC) must fire at 10 Hz of host wall-clock time.
+
+    This was first cross-checked against SysTick, but QEMU's SysTick intermittently runs at
+    about half speed (seen in ~20% of launches under Docker on Apple Silicon, QEMU 8.2), while
+    TIM2 tracked the wall clock every time. So the reference is time.monotonic(), and SysTick
+    is only required to be alive.
+    """
     def sample():
         p = q.send("uptime")
         q.expect("rx_dropped=", start=p)
         m = re.search(r"uptime_ms=(\d+) tim2_irqs=(\d+)", q.text()[p:])
-        return int(m.group(1)), int(m.group(2))
+        return time.monotonic(), int(m.group(1)), int(m.group(2))
     q.expect("READY")
-    ms0, t0 = sample()
-    time.sleep(2.0)
-    ms1, t1 = sample()
-    assert ms1 - ms0 > 1000, f"SysTick barely advanced: {ms0} -> {ms1} ms"
-    hz = (t1 - t0) / ((ms1 - ms0) / 1000)
-    print(f"  TIM2 rate = {hz:.2f} Hz over {ms1 - ms0} ms of SysTick time")
+    w0, ms0, t0 = sample()
+    time.sleep(3.0)
+    w1, ms1, t1 = sample()
+    assert ms1 - ms0 > 500, f"SysTick barely advanced: {ms0} -> {ms1} ms"
+    hz = (t1 - t0) / (w1 - w0)
+    print(f"  TIM2 rate = {hz:.2f} Hz over {w1 - w0:.2f} s wall time "
+          f"(SysTick advanced {ms1 - ms0} ms)")
     assert 8.5 <= hz <= 11.5, f"TIM2 at {hz:.2f} Hz, expected 10 Hz"
     q.send("quit")
     assert q.wait() == 0

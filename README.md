@@ -101,8 +101,9 @@ All measured in this repo's CI environment (Ubuntu 24.04, GCC 13.2.1, QEMU 8.2.2
 | gcc-hw-release (`-Os`, PLL code, no semihosting) | 4548 B | 176 B | build + size |
 | host-tests | n/a | n/a | 4/4 pass (3 unit suites with 520 checks, plus the Keil check) |
 
-Measured in QEMU, TIM2 fires at **10.05 Hz** against a 10 Hz target, timed by SysTick
-(the `qemu_timing` test allows ±15%).
+Measured in QEMU, TIM2 fires at **10.05 Hz** against a 10 Hz target, timed against the host
+wall clock (the `qemu_timing` test allows ±15%; QEMU's SysTick intermittently runs slow, so it is
+only checked for liveness).
 
 ## Lessons learned (real bugs found while finishing this project)
 
